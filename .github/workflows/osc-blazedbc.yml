@@ -66,6 +66,26 @@ jobs:
     - name: Build release product
       if: ${{ !cancelled() }}
       run: swift build -c release --product BlazeDBC
+    - name: Build and run the C example
+      if: ${{ !cancelled() }}
+      shell: bash
+      run: |
+        set -euo pipefail
+        root="$PWD"
+        for std in c++ c; do
+          printf '#include <blazedb.h>\n' | cc -x "$std" -Wall -Wextra -Werror -fsyntax-only -I"$root/BlazeDBC/include" -
+        done
+        work="$(mktemp -d)"
+        cc -Wall -Wextra -Werror -o "$work/hello_blazedb" Examples/C/hello_blazedb.c \
+          -I"$root/BlazeDBC/include" -L"$root/.build/release" -lBlazeDBC -Wl,-rpath,"$root/.build/release"
+        cd "$work"
+        ./hello_blazedb
+        echo '--- same example with a damaged catalog: open must fail'
+        printf 'garbage' > hello.meta
+        if ./hello_blazedb; then
+          echo '::error::the example opened a database with a damaged catalog'
+          exit 1
+        fi
   linux-blazedbc-sanitizers:
     name: "Linux (Swift 6.2) \u2014 BlazeDBCSmokeTests (${{ matrix.sanitizer }} sanitizer)"
     runs-on: ubuntu-22.04
