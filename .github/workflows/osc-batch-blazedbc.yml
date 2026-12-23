@@ -51,6 +51,8 @@ jobs:
     name: "${{ matrix.mutant }} Linux (Swift 6.2) \u2014 BlazeDBCSmokeTests"
     runs-on: ubuntu-22.04
     timeout-minutes: 60
+    env:
+      BLAZEDB_PBKDF2_ITERATIONS: '100000'
     steps:
     - name: Checkout
       uses: actions/checkout@v7
