@@ -1,0 +1,117 @@
+# The Linux job of osc-manual.yml with its Tier 0 step split into parallel legs, for when a slow
+# runner takes the whole suite past the job's 45-minute limit. The first three legs run the named test
+# classes; `rest` runs every other class by skipping exactly those, so no test can fall between legs.
+# Edited by hand from the generated osc-manual.yml: apply the same edit after regenerating that file.
+
+name: OSC Tier 0 in parallel legs
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: 'Git branch, tag, or 40-character commit SHA to validate'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: osc-tier0-shards-${{ github.repository }}-${{ inputs.target_ref }}
+  cancel-in-progress: true
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  LEG_CATALOG: 'BlazeDB_Tier0\.(DamagedCatalogTests|CLISmokeTests)/'
+  LEG_API: 'BlazeDB_Tier0\.(PublicAPIVerificationTests|CoreCorrectnessTests|ImportExportTests)/'
+  LEG_CACHE: 'BlazeDB_Tier0\.(QueryCacheShapeIdentityTests|JoinQueryCacheIsolationTests|TransactionThrowRollbackTests|RecordCacheLifecycleTests|QueryCacheDatabaseIsolationTests)/'
+jobs:
+  linux:
+    name: "${{ matrix.leg }} - Linux (Swift 6.2) \u2014 core + Tier 0"
+    strategy:
+      fail-fast: false
+      matrix:
+        leg: [catalog, api, cache, rest]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.target_ref }}
+        fetch-depth: 0
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - name: Setup Swift 6.2
+      uses: swift-actions/setup-swift@v2
+      with:
+        swift-version: '6.2'
+    - name: Swift version
+      run: swift --version
+    - name: SwiftPM cache identity
+      id: cache-identity
+      run: |
+        set -euo pipefail
+        workspace="$(printf '%s' "$(git rev-parse --show-toplevel)" | git hash-object --stdin)"
+        toolchain="$(swift --version | sed -n '1p' | git hash-object --stdin)"
+        echo "workspace=${workspace:0:12}" >> "$GITHUB_OUTPUT"
+        echo "toolchain=${toolchain:0:12}" >> "$GITHUB_OUTPUT"
+    - name: Cache SwiftPM build
+      uses: actions/cache@v5
+      with:
+        path: .build
+        key: ${{ runner.os }}-spm-${{ steps.cache-identity.outputs.workspace }}-${{
+          steps.cache-identity.outputs.toolchain }}-${{ hashFiles('Package.swift',
+          'Package.resolved') }}
+        restore-keys: |
+          ${{ runner.os }}-spm-${{ steps.cache-identity.outputs.workspace }}-${{ steps.cache-identity.outputs.toolchain }}-
+    - name: Build core
+      run: swift build --target BlazeDBCore
+    - name: Build CLI tools
+      run: |
+        swift build --product blazedb
+        swift build --target BlazeDoctor
+        swift build --target BlazeDump
+        swift build --target BlazeInfo
+    - name: Prepare CI log directories
+      run: mkdir -p .logs .artifacts
+    - name: Test Tier 0
+      run: |
+        set -euo pipefail
+        case "${{ matrix.leg }}" in
+          catalog) select=(--filter "$LEG_CATALOG") ;;
+          api) select=(--filter "$LEG_API") ;;
+          cache) select=(--filter "$LEG_CACHE") ;;
+          rest) select=(--filter BlazeDB_Tier0 --skip "$LEG_CATALOG" --skip "$LEG_API" --skip "$LEG_CACHE") ;;
+        esac
+        BLAZEDB_TEST_SCOPE=tier0 swift test "${select[@]}" 2>&1 | tee .logs/tier0.log
+    - name: Test CLI bundle
+      if: matrix.leg == 'cache'
+      run: |
+        set -euo pipefail
+        swift test --skip-build --filter BlazeDB_CLITests 2>&1 | tee .logs/cli.log
+    - name: Dump diagnostics on failure
+      if: failure()
+      run: |
+        mkdir -p .logs
+        ps aux > .logs/ps.txt || true
+        df -h > .logs/disk.txt || true
+        swift --version > .logs/swift-version.txt 2>&1 || true
+    - name: Upload CI Linux logs
+      if: always()
+      uses: actions/upload-artifact@v5
+      with:
+        name: ci-linux-logs-${{ matrix.leg }}
+        path: |
+          .logs/
+          .artifacts/
+        if-no-files-found: ignore
+        retention-days: 7
