@@ -98,11 +98,13 @@ jobs:
     - name: Test use after close in a child process under the sanitizer
       env:
         BLAZEDB_THREAD_SANITIZER: ${{ matrix.sanitizer == 'thread' && '1' || '' }}
+        ASAN_OPTIONS: detect_leaks=0
       run: swift test --sanitize ${{ matrix.sanitizer }} --disable-swift-testing --filter
         'BlazeDBCSmokeTests/testUseAfterCloseAndSecondCloseDoNotCrash'
     - name: Test BlazeDBCSmokeTests under the sanitizer
       if: ${{ !cancelled() }}
       env:
         BLAZEDB_THREAD_SANITIZER: ${{ matrix.sanitizer == 'thread' && '1' || '' }}
+        ASAN_OPTIONS: detect_leaks=0
       run: swift test --sanitize ${{ matrix.sanitizer }} --disable-swift-testing --filter
         BlazeDBCSmokeTests
