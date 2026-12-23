@@ -56,8 +56,8 @@ jobs:
       run: swift --version
     - name: Build tests
       run: swift build --build-tests
-    - name: Test handle reuse
-      run: swift test --skip-build --disable-swift-testing --filter 'BlazeDBCSmokeTests/testHandlesAreNeverReused'
+    - name: Test use after close in a child process
+      run: swift test --skip-build --disable-swift-testing --filter 'BlazeDBCSmokeTests/testUseAfterCloseAndSecondCloseDoNotCrash'
     - name: Test BlazeDBCSmokeTests
       if: ${{ !cancelled() }}
       run: swift test --skip-build --disable-swift-testing --filter BlazeDBCSmokeTests
@@ -95,7 +95,13 @@ jobs:
       uses: swift-actions/setup-swift@v2
       with:
         swift-version: '6.2'
+    - name: Test use after close in a child process under the sanitizer
+      env:
+        BLAZEDB_THREAD_SANITIZER: ${{ matrix.sanitizer == 'thread' && '1' || '' }}
+      run: swift test --sanitize ${{ matrix.sanitizer }} --disable-swift-testing --filter
+        'BlazeDBCSmokeTests/testUseAfterCloseAndSecondCloseDoNotCrash'
     - name: Test BlazeDBCSmokeTests under the sanitizer
+      if: ${{ !cancelled() }}
       env:
         BLAZEDB_THREAD_SANITIZER: ${{ matrix.sanitizer == 'thread' && '1' || '' }}
       run: swift test --sanitize ${{ matrix.sanitizer }} --disable-swift-testing --filter
