@@ -1,0 +1,43 @@
+# Fork only: runs one Tier 0 test class on macOS, for code that Linux does not compile.
+name: OSC macOS index probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      target_ref:
+        description: '40-character commit SHA to test'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  macos-15:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.target_ref }}
+        fetch-depth: 0
+    - name: Provenance
+      shell: bash
+      run: |
+        set -euo pipefail
+        echo "tested_target_ref=${{ inputs.target_ref }}"
+        checked_out_sha="$(git rev-parse HEAD)"
+        if [[ ! "$checked_out_sha" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::git rev-parse HEAD did not produce a 40-character commit SHA: $checked_out_sha"
+          exit 1
+        fi
+        printf 'checked-out SHA: %s\n' "$checked_out_sha"
+    - name: Xcode Swift toolchain
+      run: |
+        xcodebuild -version
+        swift --version
+    - name: Test the probe class
+      run: |
+        set -euo pipefail
+        BLAZEDB_TEST_SCOPE=tier0 swift test --filter BatchDerivedIndexProbeTests
