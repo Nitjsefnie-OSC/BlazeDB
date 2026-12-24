@@ -2,7 +2,7 @@
 # check with scripts/verify_wrapper.py before pushing.
 # Jobs kept (verbatim, except the two sanctioned adaptations:
 # checkout pinned to ${{ inputs.target_ref }}, and the inserted
-# Provenance step):
+# Provenance step; job-level concurrency is dropped):
 #   - linux [test-run steps: Test Tier 0 / set -euo pipefail]
 # DELIBERATELY EXCLUDED (loud):
 #   - macos-15: not in the keep list
@@ -27,10 +27,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: osc-batch-${{ github.repository }}-${{ inputs.target_ref }}
-  cancel-in-progress: true
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
