@@ -1,0 +1,51 @@
+# Runs one group of Tier 0 tests in one process, three times, on each given commit.
+name: OSC live query test group
+
+on:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: 'JSON array of commit SHAs'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  group:
+    name: "${{ matrix.ref }} live query group"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(inputs.refs) }}
+    env:
+      BLAZEDB_PBKDF2_ITERATIONS: '100000'
+      BLAZEDB_TEST_SCOPE: tier0
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ matrix.ref }}
+    - name: Provenance
+      run: |
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - uses: swift-actions/setup-swift@v2
+      with:
+        swift-version: '6.2'
+    - name: Build
+      run: swift build --build-tests
+    - name: Group in one process
+      run: |
+        set +e
+        failed=0
+        for i in 1 2 3; do
+          echo "GROUP RUN $i"
+          swift test --skip-build --disable-swift-testing --filter 'BlazeDB_Tier0\..*(KeyPath|Codable|Typed|Graph|DataSeeding|SwiftUI|LiveQuery)' > group.log 2>&1
+          status=$?
+          grep -E "error:|Test Case .*(LiveQuery|failed)|Executed|Fatal|Crash" group.log
+          echo "GROUP RUN $i exit $status"
+          [ "$status" -eq 0 ] || failed=1
+        done
+        exit $failed
