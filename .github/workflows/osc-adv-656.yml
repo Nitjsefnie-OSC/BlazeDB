@@ -1,0 +1,49 @@
+# Runs one Tier 0 test class in one process on each given commit, under a time limit: a test that
+# leaves a lock taken hangs its tearDown, and the log up to that point must survive.
+name: OSC change notification tests
+
+on:
+  workflow_dispatch:
+    inputs:
+      refs:
+        description: 'JSON array of commit SHAs'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  class:
+    name: "${{ matrix.ref }} change notification tests"
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: ${{ fromJSON(inputs.refs) }}
+    env:
+      BLAZEDB_PBKDF2_ITERATIONS: '100000'
+      BLAZEDB_TEST_SCOPE: tier0
+    steps:
+    - uses: actions/checkout@v7
+      with:
+        ref: ${{ matrix.ref }}
+    - name: Provenance
+      run: |
+        printf 'checked-out SHA: %s\n' "$(git rev-parse HEAD)"
+    - uses: swift-actions/setup-swift@v2
+      with:
+        swift-version: '6.2'
+    - name: Build
+      run: swift build --build-tests
+    - name: Test class
+      run: |
+        set +e
+        ls -d .build/debug/*.xctest
+        # To a file, not through a pipe: a child that outlives the time limit would keep the pipe open.
+        stdbuf -oL -eL timeout -k 10 300 .build/debug/BlazeDBPackageTests.xctest BlazeDB_Tier0.TransactionChangeNotificationTests > group.log 2>&1
+        status=$?
+        cat group.log
+        echo "TEST CLASS exit $status"
+        exit $status
