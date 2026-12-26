@@ -235,8 +235,8 @@ public final class DurabilityManager: @unchecked Sendable {
 
     /// Reads the WAL for a recovery. Call it on open, with the lock on the database file.
     ///
-    /// `init` runs before that lock. Since then, another process can have renamed the file it opened, and what is
-    /// written there would be lost.
+    /// It opens the file again, so it does not matter whether `init` ran before that lock. Until the lock, another
+    /// process can have renamed the file that `init` opened, and what is written there would be lost.
     internal func readForRecovery() throws -> WALScan {
         lock.lock()
         defer { lock.unlock() }

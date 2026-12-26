@@ -87,7 +87,8 @@ internal final class WriteAheadLog: @unchecked Sendable {
     /// Fixed size of a commit record. Tests use this to locate records.
     internal static let commitRecordSize = 20
 
-    /// Whether `data` begins with a page record, as every log of this format does.
+    /// Whether `data` begins as every log of this format does: with a page record, or with block 0, which has the same
+    /// magic.
     static func isLog(_ data: Data) -> Bool {
         data.count >= 4 && data.withUnsafeBytes { $0.loadUnaligned(as: UInt32.self) } == walEntryMagic.littleEndian
     }
