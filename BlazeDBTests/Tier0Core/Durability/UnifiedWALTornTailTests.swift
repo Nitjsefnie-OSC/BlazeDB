@@ -303,7 +303,8 @@ final class UnifiedWALTornTailTests: XCTestCase {
         XCTAssertEqual(try keptLogs(), [:])
     }
 
-    /// A store opens the log before it has the lock. The owner can set the log aside in between, and then close.
+    /// A `DurabilityManager` can be created before the store has the lock. The owner can set the log aside in between, and
+    /// then close.
     func testARecoveryDoesNotWriteToALogThatWasSetAside() throws {
         let files = try confirmedWrites([0...0])
         let full = try XCTUnwrap(files["app.wal"])
