@@ -2,7 +2,7 @@
 # check with scripts/verify_wrapper.py before pushing.
 # Jobs kept (verbatim, except the two sanctioned adaptations:
 # checkout pinned to ${{ inputs.target_ref }}, and the inserted
-# Provenance step):
+# Provenance step; job-level concurrency is dropped):
 #   - linux
 #   - linux-tier1 [WARNING: source workflow does not run on pull_request/push (on: schedule, workflow_dispatch)]
 # DELIBERATELY EXCLUDED (loud):
@@ -29,10 +29,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  group: osc-tier1-${{ github.repository }}-${{ inputs.target_ref }}
-  cancel-in-progress: true
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 jobs:
@@ -96,10 +92,12 @@ jobs:
       run: |
         set -euo pipefail
         BLAZEDB_TEST_SCOPE=tier0 swift test --filter BlazeDB_Tier0 2>&1 | tee .logs/tier0.log
+        grep -Eq 'Executed [1-9][0-9]* tests' .logs/tier0.log || { echo "::error::Tier 0 ran no tests"; exit 1; }
     - name: Test CLI bundle
       run: |
         set -euo pipefail
         swift test --skip-build --filter BlazeDB_CLITests 2>&1 | tee .logs/cli.log
+        grep -Eq 'Executed [1-9][0-9]* tests' .logs/cli.log || { echo "::error::The CLI bundle ran no tests"; exit 1; }
     - name: Dump diagnostics on failure
       if: failure()
       run: |
