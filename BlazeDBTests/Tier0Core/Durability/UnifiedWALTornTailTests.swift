@@ -174,6 +174,33 @@ final class UnifiedWALTornTailTests: XCTestCase {
         XCTAssertEqual(try reopened.readPage(index: 0), page(0))
     }
 
+    /// The log of a client belongs to a catalog, so it begins with two blocks of its own in front of the records.
+    func testTheLogOfAClientIsRefused() throws {
+        KeyManager.setTestPBKDF2IterationsOverride(1_000)
+        defer {
+            KeyManager.setTestPBKDF2IterationsOverride(nil)
+            BlazeDBClient.clearCachedKey()
+        }
+        func openClient() throws -> BlazeDBClient {
+            BlazeDBClient.clearCachedKey()
+            return try BlazeDBClient(name: "app", fileURL: file, password: "Torn-Tail-2026!")
+        }
+        let db = try openClient()
+        let id = try db.insert(BlazeDataRecord(["n": .int(1)]))
+        db.collection.store.simulateCrashForTests()
+        try withExtendedLifetime(db) {
+            let files = try contents()
+            let clientLog = try XCTUnwrap(files["app.wal"])
+            XCTAssertEqual(WriteAheadLog.firstRecord(in: clientLog), WriteAheadLog.startSize)
+            XCTAssertGreaterThan(clientLog.count, WriteAheadLog.startSize, "the record is not in the log")
+            assertIsRefused(files, log: clientLog, "the log of a client")
+
+            let reopened = try openClient()
+            defer { try? reopened.close() }
+            XCTAssertEqual(try reopened.fetch(id: id)?.storage["n"]?.intValue, 1)
+        }
+    }
+
     // MARK: - The kept log
 
     /// The end that is left out can be a confirmed write, and only the log shows it.
